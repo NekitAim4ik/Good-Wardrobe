@@ -9,14 +9,15 @@ import { PrismaService } from '../prisma/prisma.service'
 import { UploadsService } from '../uploads/uploads.service'
 import { CreateItemDto } from './dto/create-item.dto'
 import { ListItemsQueryDto } from './dto/list-items-query.dto'
+import { ListNearbyQueryDto } from './dto/list-nearby-query.dto'
 import { SetItemVisibilityDto } from './dto/set-item-visibility.dto'
 import { UpdateItemDto } from './dto/update-item.dto'
 import { canTransitionItem } from './item-state'
-import { cardInclude, detailsInclude, toCard, toDetails, toPublicUser } from './items.mapper'
-import { ItemCardDto, ItemDetailsDto } from './items.responses'
+import { cardInclude, detailsInclude, toCard, toDetails, toNearbyCard, toPublicUser } from './items.mapper'
+import { ItemCardDto, ItemDetailsDto, NearbyPageDto } from './items.responses'
 import { containsPrice } from './price-guard'
 
-
+// Ошибка проверки с указанием поля формы: фронтенд подсветит именно его
 const invalid = (message: string, field: string) => new BadRequestException({ statusCode: 400, message, field })
 
 @Injectable()
@@ -28,6 +29,7 @@ export class ItemsService {
 
   // ───────────── Чтение ─────────────
 
+  // Каталог: только опубликованные вещи (FR-LIST-04). Зарезервированные и переданные в поиске не показываются.
   async list(query: ListItemsQueryDto): Promise<Page<ItemCardDto>> {
     const where: Prisma.ItemWhereInput = {
       status: 'published',
@@ -59,6 +61,68 @@ export class ItemsService {
     return { items: rows.map(toCard), page: query.page, limit: query.limit, total }
   }
 
+  // «Вещи рядом»: опубликованные вещи в радиусе от точки, сначала самые близкие.
+  // Расстояние считается по формуле гаверсинуса прямо в PostgreSQL до центра района вещи
+  // (точного адреса у вещи нет и не должно быть, BR-LIST-02). Вещи районов без координат не показываются.
+  async nearby(query: ListNearbyQueryDto, viewer?: AuthUser): Promise<NearbyPageDto> {
+    const origin = await this.resolveOrigin(query)
+    const { lat, lng } = origin
+    const radiusKm = query.radiusKm ?? 10 // ?radiusKm= (пусто) превращается в undefined — берём значение по умолчанию
+
+    const filters: Prisma.Sql[] = []
+    if (query.categoryId) filters.push(Prisma.sql`i."categoryId" = ${query.categoryId}`)
+    if (query.transferFormat) filters.push(Prisma.sql`i."transferFormat" = ${query.transferFormat}::"TransferFormat"`)
+    if (query.source) filters.push(Prisma.sql`i."source" = ${query.source}::"ItemSource"`)
+    if (viewer) filters.push(Prisma.sql`i."ownerId" <> ${viewer.id}`) // свои вещи в «рядом» не нужны
+    const extra = filters.length ? Prisma.sql`AND ${Prisma.join(filters, ' AND ')}` : Prisma.empty
+
+    // Все параметры приводятся к float8: иначе PostgreSQL не определит тип у RADIANS($1)
+    const base = Prisma.sql`
+      SELECT i."id", i."publishedAt",
+        6371 * 2 * ASIN(SQRT(LEAST(1,
+          POWER(SIN(RADIANS((d."lat" - ${lat}::float8) / 2)), 2) +
+          COS(RADIANS(${lat}::float8)) * COS(RADIANS(d."lat")) *
+          POWER(SIN(RADIANS((d."lng" - ${lng}::float8) / 2)), 2)
+        ))) AS "distanceKm"
+      FROM "Item" i
+      JOIN "District" d ON d."id" = i."districtId"
+      WHERE i."status" = 'published'
+        AND i."deletedAt" IS NULL
+        AND d."lat" IS NOT NULL AND d."lng" IS NOT NULL
+        ${extra}`
+
+    const [rows, totals] = await Promise.all([
+      this.prisma.$queryRaw<{ id: number; distanceKm: number }[]>(Prisma.sql`
+        SELECT n."id", n."distanceKm" FROM (${base}) n
+        WHERE n."distanceKm" <= ${radiusKm}::float8
+        ORDER BY n."distanceKm" ASC, n."publishedAt" DESC, n."id" DESC
+        LIMIT ${query.limit} OFFSET ${(query.page - 1) * query.limit}`),
+      this.prisma.$queryRaw<{ total: number }[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS "total" FROM (${base}) n
+        WHERE n."distanceKm" <= ${radiusKm}::float8`),
+    ])
+
+    // Карточки (с обложкой и категорией) подгружаем обычным запросом и расставляем в порядке расстояния
+    const found = rows.length
+      ? await this.prisma.item.findMany({ where: { id: { in: rows.map((r) => r.id) } }, include: cardInclude })
+      : []
+    const byId = new Map(found.map((item) => [item.id, item]))
+    const items = rows.flatMap((r) => {
+      const item = byId.get(r.id)
+      return item ? [toNearbyCard(item, r.distanceKm)] : []
+    })
+
+    return {
+      items,
+      page: query.page,
+      limit: query.limit,
+      total: totals[0]?.total ?? 0,
+      radiusKm,
+      origin: { kind: origin.district ? 'district' : 'coords', district: origin.district },
+    }
+  }
+
+  // «Мои объявления»: все статусы, кроме удалённых
   async listMine(userId: number, query: PaginationQueryDto): Promise<Page<ItemCardDto>> {
     const where: Prisma.ItemWhereInput = { ownerId: userId, deletedAt: null }
     const [rows, total] = await this.prisma.$transaction([
@@ -74,6 +138,7 @@ export class ItemsService {
     return { items: rows.map(toCard), page: query.page, limit: query.limit, total }
   }
 
+  // Карточка. Скрытые и отклонённые видит только автор и администратор (для остальных — 404).
   async get(id: number, viewer?: AuthUser): Promise<ItemDetailsDto> {
     const item = await this.prisma.item.findFirst({ where: { id, deletedAt: null }, include: detailsInclude })
     if (!item) throw new NotFoundException('Объявление не найдено.')
@@ -96,6 +161,7 @@ export class ItemsService {
 
     return toDetails(item, toPublicUser(item.owner, completedDeals), {
       isOwner,
+      // Кнопка «Написать автору»: вошёл, не автор, объявление опубликовано, диалога ещё нет
       canRequest: !!viewer && !isOwner && item.status === 'published' && !activeDeal,
       activeDealId: activeDeal?.id ?? null,
       activeDealStatus: activeDeal?.status ?? null,
@@ -137,6 +203,7 @@ export class ItemsService {
       throw new ConflictException('Это объявление уже нельзя изменить.')
     }
 
+    // Итоговое состояние (текущее + изменения) проходит те же проверки, что и при создании
     const transferFormat = dto.transferFormat ?? current.transferFormat
     const wanted = dto.wantedInReturn !== undefined ? dto.wantedInReturn : current.wantedInReturn
     if (transferFormat === 'exchange' && !wanted) throw invalid('Напишите, что хотите получить взамен.', 'wantedInReturn')
@@ -151,6 +218,7 @@ export class ItemsService {
     await this.assertCategory(categoryId, weightKg)
     if (dto.districtId !== undefined) await this.assertDistrict(dto.districtId)
 
+    // Пока по вещи идёт сделка, менять то, от чего зависит расчёт эко-эффекта, нельзя
     if (dto.categoryId !== undefined || dto.quantity !== undefined || dto.weightKg !== undefined) {
       if ((await this.countOpenDeals(id)) > 0) {
         throw new ConflictException('По объявлению есть незавершённая сделка: категорию, количество и вес менять нельзя.')
@@ -185,10 +253,11 @@ export class ItemsService {
     return this.get(id, user)
   }
 
+  // Скрыть / вернуть в каталог. Только автор: решения модератора принимаются отдельным механизмом (жалобы).
   async setVisibility(id: number, user: AuthUser, dto: SetItemVisibilityDto): Promise<ItemDetailsDto> {
     const item = await this.findEditable(id, user, false)
     const target = dto.hidden ? 'hidden' : 'published'
-    if (item.status === target) return this.get(id, user) 
+    if (item.status === target) return this.get(id, user) // уже в нужном состоянии — повтор безопасен
 
     if (!dto.hidden && item.moderationNote) throw new ForbiddenException('Объявление скрыто модератором.')
     if (!canTransitionItem(item.status, target, 'owner')) {
@@ -202,6 +271,7 @@ export class ItemsService {
     return this.get(id, user)
   }
 
+  // Мягкое удаление: запись остаётся в БД, чтобы не потерять историю сделок (BR-MOD-01)
   async remove(id: number, user: AuthUser): Promise<void> {
     await this.findEditable(id, user, true)
     if ((await this.countOpenDeals(id)) > 0) {
@@ -220,6 +290,27 @@ export class ItemsService {
     return item
   }
 
+  // Центр поиска «рядом»: координаты браузера либо центр выбранного района
+  private async resolveOrigin(query: ListNearbyQueryDto) {
+    const hasLat = query.lat !== undefined
+    const hasLng = query.lng !== undefined
+    if (hasLat !== hasLng) throw invalid('Передайте обе координаты: lat и lng.', hasLat ? 'lng' : 'lat')
+    if (hasLat && hasLng) {
+      return { lat: query.lat!, lng: query.lng!, district: null }
+    }
+    if (query.districtId === undefined) throw invalid('Укажите координаты или район.', 'districtId')
+
+    const district = await this.prisma.district.findUnique({
+      where: { id: query.districtId },
+      select: { id: true, name: true, lat: true, lng: true },
+    })
+    if (!district) throw invalid('Такого района нет.', 'districtId')
+    if (district.lat == null || district.lng == null) {
+      throw invalid('Для этого района пока нельзя искать вещи рядом.', 'districtId')
+    }
+    return { lat: district.lat, lng: district.lng, district: { id: district.id, name: district.name } }
+  }
+
   private countOpenDeals(itemId: number) {
     return this.prisma.deal.count({ where: { itemId, status: { in: OPEN_DEAL_STATUSES } } })
   }
@@ -232,6 +323,8 @@ export class ItemsService {
     }
   }
 
+  // Категория существует, а для категорий без нормативной массы (резина, цветные металлы) вес обязателен:
+  // иначе эко-эффект по такой вещи посчитать нельзя
   private async assertCategory(categoryId: number, weightKg: number | null) {
     const category = await this.prisma.category.findFirst({
       where: { id: categoryId, isActive: true },
@@ -249,6 +342,7 @@ export class ItemsService {
     }
   }
 
+  // Убираем повторы и проверяем, что файлы действительно были загружены через /uploads
   private async checkPhotos(keys: string[]): Promise<string[]> {
     const unique = [...new Set(keys)]
     if ((await this.uploads.missingKeys(unique)).length > 0) {

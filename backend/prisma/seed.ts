@@ -1,10 +1,7 @@
-// Первичное наполнение справочников: npm run db:seed (можно запускать повторно — дубли не создаются).
-// Категории и коэффициенты — стартовые значения из раздела 3.4 ТЗ (округлённые, для MVP).
 import { PrismaClient } from '@prisma/client'
 
 const prisma = new PrismaClient()
 
-// [slug, название, примеры, m кг/шт. (null — нет нормативной массы), k кг CO₂e/кг]
 const CATEGORIES: [string, string, string, number | null, number][] = [
   ['clothes', 'Одежда', 'Футболки, брюки, куртки, свитера', 0.3, 10.5],
   ['shoes', 'Обувь', 'Кроссовки, ботинки, туфли', 0.43, 4.2],
@@ -43,7 +40,7 @@ async function main() {
     })
     await prisma.ecoCoefficient.upsert({
       where: { categoryId_version: { categoryId: category.id, version: 1 } },
-      update: {}, // существующие версии не меняем: новое значение — новая версия
+      update: {}, 
       create: {
         categoryId: category.id,
         version: 1,
@@ -55,17 +52,21 @@ async function main() {
     })
   }
 
-  // Тестовый город и районы, чтобы можно было создавать объявления. Заменить реальными (FR-ADM-03).
   const city = await prisma.city.upsert({
     where: { name: 'Тестовый город' },
     update: {},
     create: { name: 'Тестовый город', isTest: true },
   })
-  for (const name of ['Центральный', 'Северный', 'Южный']) {
+  const DISTRICTS: [string, number, number][] = [
+    ['Центральный', 55.7558, 37.6173],
+    ['Северный', 55.8355, 37.6275],
+    ['Южный', 55.6603, 37.6197],
+  ]
+  for (const [name, lat, lng] of DISTRICTS) {
     await prisma.district.upsert({
       where: { cityId_name: { cityId: city.id, name } },
-      update: {},
-      create: { cityId: city.id, name },
+      update: { lat, lng }, 
+      create: { cityId: city.id, name, lat, lng },
     })
   }
   console.log(`Готово: категорий ${CATEGORIES.length}, версия коэффициентов 1, тестовый город с 3 районами.`)

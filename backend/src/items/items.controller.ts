@@ -8,9 +8,10 @@ import { Public } from '../auth/decorators/public.decorator'
 import { Page, PaginationQueryDto } from '../common/pagination.dto'
 import { CreateItemDto } from './dto/create-item.dto'
 import { ListItemsQueryDto } from './dto/list-items-query.dto'
+import { ListNearbyQueryDto } from './dto/list-nearby-query.dto'
 import { SetItemVisibilityDto } from './dto/set-item-visibility.dto'
 import { UpdateItemDto } from './dto/update-item.dto'
-import { ItemCardDto, ItemDetailsDto } from './items.responses'
+import { ItemCardDto, ItemDetailsDto, NearbyPageDto } from './items.responses'
 import { ItemsService } from './items.service'
 
 @Controller('items')
@@ -21,6 +22,12 @@ export class ItemsController {
   @Get()
   list(@Query() query: ListItemsQueryDto): Promise<Page<ItemCardDto>> {
     return this.items.list(query)
+  }
+
+  @Public()
+  @Get('nearby')
+  nearby(@Query() query: ListNearbyQueryDto, @CurrentUser() viewer?: AuthUser): Promise<NearbyPageDto> {
+    return this.items.nearby(query, viewer)
   }
 
   @Get('mine')

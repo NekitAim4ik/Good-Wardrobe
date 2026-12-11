@@ -10,5 +10,5 @@ export interface CityDto {
   id: number
   name: string
   isTest: boolean
-  districts: { id: number; name: string }[]
+  districts: { id: number; name: string; hasGeo: boolean }[]
 }

@@ -7,8 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ───────────── Пользователи (модуль auth) ─────────────
-
 enum Role {
   user
   volunteer
@@ -43,8 +41,6 @@ model User {
   notifications   Notification[]
 }
 
-// Refresh-токен хранится только в виде SHA-256-хеша: утечка БД не даёт войти в аккаунт.
-// Токен одноразовый: при обновлении старый помечается revokedAt и выдаётся новый.
 model RefreshToken {
   id         String    @id @default(uuid())
   tokenHash  String    @unique
@@ -58,8 +54,6 @@ model RefreshToken {
   @@index([userId])
 }
 
-// ───────────── Справочники (FR-ADM-03; первичное наполнение — prisma/seed.ts) ─────────────
-
 model City {
   id        Int        @id @default(autoincrement())
   name      String     @unique
@@ -72,6 +66,10 @@ model District {
   cityId Int
   city   City   @relation(fields: [cityId], references: [id])
   name   String
+  // Центр района. Расстояние в «Вещах рядом» считается до него, а не до дома автора (BR-LIST-02).
+  // null — координаты не заданы: вещи такого района в «рядом» не попадают.
+  lat    Float?
+  lng    Float?
   items  Item[]
 
   @@unique([cityId, name])
@@ -89,9 +87,6 @@ model Category {
   ecoRecords   EcoRecord[]
 }
 
-// Коэффициенты для расчёта массы и CO₂e (таблица в разделе 3.4 ТЗ).
-// Строки НЕ редактируются: новое значение = новая версия (version), старые записи EcoRecord
-// продолжают ссылаться на прежнюю — расчёт воспроизводим (FR-ECO-04, AC-ECO-01).
 model EcoCoefficient {
   id         Int         @id @default(autoincrement())
   categoryId Int
@@ -106,8 +101,6 @@ model EcoCoefficient {
   @@unique([categoryId, version])
   @@index([categoryId, validFrom])
 }
-
-// ───────────── Вещи ─────────────
 
 enum ItemSource {
   direct // объявление пользователя (P2P)
@@ -180,8 +173,6 @@ model ItemPhoto {
   @@index([itemId, position])
 }
 
-// ───────────── Сделки и чат (P2P) ─────────────
-
 enum DealStatus {
   requested // запрос создан
   negotiating // условия согласуются
@@ -200,8 +191,6 @@ enum CancelReason {
   other
 }
 
-// Одна сделка = одна пара «вещь + получатель». Чат живёт внутри сделки,
-// сделка создаётся первым сообщением автору объявления (FR-DEAL-01).
 model Deal {
   id            Int          @id @default(autoincrement())
   itemId        Int
@@ -232,8 +221,6 @@ model Deal {
   @@index([itemId, status])
   @@index([giverId, status])
   @@index([receiverId, status])
-  // Ограничения, которые Prisma выразить не умеет (частичные уникальные индексы),
-  // лежат в prisma/sql/items_constraints.sql
 }
 
 enum MessageKind {
@@ -272,8 +259,6 @@ model Review {
   @@index([targetId])
 }
 
-// ───────────── Жалобы и модерация ─────────────
-
 enum ReportReason {
   prohibited_item
   fake_or_scam
@@ -288,7 +273,6 @@ enum ReportStatus {
   dismissed
 }
 
-// В MVP — жалоба на объявление (FR-LIST-07); спор по сделке разбирается через неё же, с указанием dealId.
 model Report {
   id           Int          @id @default(autoincrement())
   reporterId   Int
@@ -310,8 +294,6 @@ model Report {
   @@index([itemId])
 }
 
-// ───────────── Баллы и экологический эффект ─────────────
-
 enum PointsCurrency {
   points // обычные баллы
   dobro // Добро-баллы
@@ -328,9 +310,6 @@ enum PointsReason {
   refund // возврат
 }
 
-// Неизменяемый журнал (BR-PTS-01): строки только добавляются, баланс в User меняется
-// в той же транзакции. operationKey делает операцию идемпотентной (NFR-REL-01):
-// повторный запрос упирается в уникальный индекс и не создаёт второй записи.
 model PointsEntry {
   id           Int            @id @default(autoincrement())
   userId       Int
@@ -354,7 +333,6 @@ enum WeightSource {
   estimated // посчитано по нормативной массе категории (помечается в интерфейсе как оценка)
 }
 
-// Результат расчёта по завершённой сделке. dealId @unique — одна передача считается ровно один раз (BR-ECO-02).
 model EcoRecord {
   id            Int            @id @default(autoincrement())
   dealId        Int            @unique
@@ -373,8 +351,6 @@ model EcoRecord {
 
   @@index([userId])
 }
-
-// ───────────── Уведомления (после ядра, FR-ACC-02/04) ─────────────
 
 enum NotificationType {
   deal_requested

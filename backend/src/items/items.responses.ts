@@ -1,4 +1,5 @@
 import { DealStatus, ItemCondition, ItemSource, ItemStatus, TransferFormat } from '@prisma/client'
+import { Page } from '../common/pagination.dto'
 
 
 export interface PublicUserDto {
@@ -19,6 +20,15 @@ export interface ItemCardDto {
   district: { id: number; name: string }
   coverUrl: string | null
   publishedAt: string
+}
+
+export interface NearbyItemCardDto extends ItemCardDto {
+  distanceKm: number
+}
+
+export interface NearbyPageDto extends Page<NearbyItemCardDto> {
+  radiusKm: number
+  origin: { kind: 'coords' | 'district'; district: { id: number; name: string } | null }
 }
 
 export interface ItemDetailsDto extends ItemCardDto {

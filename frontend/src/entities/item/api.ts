@@ -1,15 +1,15 @@
 import { http } from '../../shared/api/http'
-import type { Item, ItemDetails, NewItemInput, UploadedPhoto } from './model'
+import type { ItemDetails, NearbyOrigin, NearbyPage, NewItemInput, UploadedPhoto } from './model'
 
-const mock: Item[] = [
-  { id: 1, title: 'Свитер, размер M', source: 'direct', distanceKm: 0.8, note: 'Хорошее состояние · Москва' },
-  { id: 2, title: 'Набор детских книг', source: 'point', sourceName: 'Соседский', distanceKm: 1.2, note: 'Выдача по правилам пункта' },
-  { id: 3, title: 'Кроссовки, размер 37', source: 'direct', distanceKm: 1.5, note: 'Чистые, без повреждений' },
-  { id: 4, title: 'Набор посуды', source: 'point', sourceName: 'У дома', distanceKm: 2.1, note: 'Комплект на две персоны' },
-]
-
-export async function getNearbyItems(): Promise<Item[]> {
-  return mock
+export function getNearbyItems(origin: NearbyOrigin, radiusKm: number, limit = 8) {
+  const params = new URLSearchParams({ radiusKm: String(radiusKm), limit: String(limit) })
+  if (origin.kind === 'coords') {
+    params.set('lat', String(origin.lat))
+    params.set('lng', String(origin.lng))
+  } else {
+    params.set('districtId', String(origin.districtId))
+  }
+  return http<NearbyPage>(`/items/nearby?${params}`)
 }
 
 export const getItem = (id: number) => http<ItemDetails>(`/items/${id}`)

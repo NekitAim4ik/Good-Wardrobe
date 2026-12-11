@@ -1,21 +1,24 @@
-import { Button } from '../../shared/ui/Button'
-import type { Item } from './model'
+import { Link } from 'react-router-dom'
+import { conditionLabels, formatLabels, type NearbyItem } from './model'
 
-const km = (v: number) => `${v.toString().replace('.', ',')} км`
+export function distanceLabel(km: number): string {
+  if (km < 0.2) return 'Совсем рядом'
+  return `≈ ${km.toString().replace('.', ',')} км`
+}
 
-export function ItemCard({ item }: { item: Item }) {
-  const where = item.source === 'direct' ? 'Напрямую' : `Пункт «${item.sourceName}»`
+export function ItemCard({ item }: { item: NearbyItem }) {
+  const where = item.source === 'point' ? 'В пункте' : 'Напрямую'
   return (
     <article className="card item">
-      <div className="item__img">
-        {item.imageUrl ? <img src={item.imageUrl} alt={item.title} /> : <span>Фото</span>}
-      </div>
+      <Link to={`/items/${item.id}`} className="item__img" tabIndex={-1} aria-hidden="true">
+        {item.coverUrl ? <img src={item.coverUrl} alt="" loading="lazy" /> : <span>Фото</span>}
+      </Link>
       <div className="item__body">
-        <span className="tag">Доступно</span>
+        <span className="tag">{formatLabels[item.transferFormat]}</span>
         <h3>{item.title}</h3>
-        <p>{where} · {km(item.distanceKm)}</p>
-        <p className="muted">{item.note}</p>
-        <Button variant="outline">Подробнее</Button>
+        <p>{where} · {item.district.name} · {distanceLabel(item.distanceKm)}</p>
+        <p className="muted">{item.category.name} · {conditionLabels[item.condition]}</p>
+        <Link to={`/items/${item.id}`} className="btn btn--outline">Подробнее</Link>
       </div>
     </article>
   )

@@ -29,8 +29,13 @@ export class CatalogController {
   async districts(): Promise<CityDto[]> {
     const rows = await this.prisma.city.findMany({
       orderBy: { name: 'asc' },
-      include: { districts: { orderBy: { name: 'asc' }, select: { id: true, name: true } } },
+      include: { districts: { orderBy: { name: 'asc' }, select: { id: true, name: true, lat: true, lng: true } } },
     })
-    return rows.map((c) => ({ id: c.id, name: c.name, isTest: c.isTest, districts: c.districts }))
+    return rows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      isTest: c.isTest,
+      districts: c.districts.map((d) => ({ id: d.id, name: d.name, hasGeo: d.lat != null && d.lng != null })),
+    }))
   }
 }

@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client'
-import { ItemCardDto, ItemDetailsDto, PublicUserDto } from './items.responses'
+import { ItemCardDto, ItemDetailsDto, NearbyItemCardDto, PublicUserDto } from './items.responses'
 
 export const cardInclude = {
   category: { select: { id: true, name: true } },
@@ -30,6 +30,10 @@ export function toCard(item: ItemWithCard | ItemWithDetails): ItemCardDto {
     coverUrl: item.photos[0]?.url ?? null,
     publishedAt: item.publishedAt.toISOString(),
   }
+}
+
+export function toNearbyCard(item: ItemWithCard, distanceKm: number): NearbyItemCardDto {
+  return { ...toCard(item), distanceKm: Math.round(distanceKm * 10) / 10 }
 }
 
 export function toPublicUser(owner: ItemWithDetails['owner'], completedDeals: number): PublicUserDto {

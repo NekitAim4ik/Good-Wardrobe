@@ -1,15 +1,6 @@
+import type { Page } from '../../shared/api/types'
+
 export type ItemSource = 'direct' | 'point'
-
-export interface Item {
-  id: number
-  title: string
-  source: ItemSource
-  sourceName?: string 
-  distanceKm: number
-  note: string
-  imageUrl?: string
-}
-
 
 export type ItemStatus = 'published' | 'reserved' | 'transferred' | 'hidden' | 'rejected'
 export type ItemCondition = 'brand_new' | 'excellent' | 'good' | 'fair'
@@ -19,7 +10,7 @@ export interface PublicUser {
   id: number
   name: string
   completedDeals: number
-  memberSince: string 
+  memberSince: string // ISO-дата
 }
 
 export interface ItemDetails {
@@ -47,6 +38,27 @@ export interface ItemDetails {
     activeDealStatus: string | null
   }
 }
+
+export interface NearbyItem {
+  id: number
+  title: string
+  source: ItemSource
+  status: ItemStatus
+  category: { id: number; name: string }
+  condition: ItemCondition
+  transferFormat: TransferFormat
+  district: { id: number; name: string }
+  coverUrl: string | null
+  publishedAt: string
+  distanceKm: number 
+}
+
+export interface NearbyPage extends Page<NearbyItem> {
+  radiusKm: number
+  origin: { kind: 'coords' | 'district'; district: { id: number; name: string } | null }
+}
+
+export type NearbyOrigin = { kind: 'coords'; lat: number; lng: number } | { kind: 'district'; districtId: number }
 
 export const conditionLabels: Record<ItemCondition, string> = {
   brand_new: 'Новое',

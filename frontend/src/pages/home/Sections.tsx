@@ -1,7 +1,3 @@
-import { useEffect, useState } from 'react'
-import { ItemCard } from '../../entities/item/ItemCard'
-import { getNearbyItems } from '../../entities/item/api'
-import type { Item } from '../../entities/item/model'
 import { Button } from '../../shared/ui/Button'
 import { Icon, type IconName } from '../../shared/ui/Icon'
 
@@ -37,20 +33,6 @@ export function TwoWays() {
           <Button variant="outline">Создать объявление</Button>
         </div>
       </div>
-    </section>
-  )
-}
-
-export function Nearby() {
-  const [items, setItems] = useState<Item[]>([])
-  useEffect(() => { getNearbyItems().then(setItems) }, [])
-  return (
-    <section id="nearby" className="container section">
-      <div className="section__head">
-        <h2>Вещи рядом с вами</h2>
-        <span className="muted"><a href="#">Все вещи</a> · <a href="#">На карте</a></span>
-      </div>
-      <div className="grid-4">{items.map((i) => <ItemCard key={i.id} item={i} />)}</div>
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { Header } from '../../widgets/header/Header'
 import { Hero } from './Hero'
-import { Nearby, Perks, TwoWays } from './Sections'
+import { Nearby } from './Nearby'
+import { Perks, TwoWays } from './Sections'
 
 export function HomePage() {
   return (
