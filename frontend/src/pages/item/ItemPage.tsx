@@ -7,6 +7,7 @@ import { useAuth } from '../../features/auth/AuthContext'
 import { Header } from '../../widgets/header/Header'
 import { ContactPanel } from './ContactPanel'
 import { Gallery } from './Gallery'
+import { ReportForm } from './ReportForm'
 import './item.css'
 
 type State =
@@ -22,6 +23,7 @@ export function ItemPage() {
   const { user } = useAuth()
   const [state, setState] = useState<State>({ status: 'loading' })
 
+  // Перезагружаем и при смене пользователя: от того, кто смотрит, зависят кнопки (viewer)
   useEffect(() => {
     const itemId = Number(id)
     if (!Number.isInteger(itemId) || itemId < 1) {
@@ -115,6 +117,11 @@ function ItemView({ item }: { item: ItemDetails }) {
             <div className="contact">
               <ContactPanel item={item} />
             </div>
+            {!item.viewer.isOwner && (
+              <div className="itempage__report">
+                <ReportForm itemId={item.id} />
+              </div>
+            )}
           </div>
 
           <div className="card pad owner">

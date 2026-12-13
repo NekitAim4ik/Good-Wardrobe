@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common'
 import { Role, User } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 
-export type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'points'>
+// То, что можно отдавать клиенту (форма совпадает с типом User на фронтенде).
+export type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'points' | 'dobroPoints'>
 
 export const toPublicUser = (u: User): PublicUser => ({
   id: u.id,
@@ -10,6 +11,7 @@ export const toPublicUser = (u: User): PublicUser => ({
   email: u.email,
   role: u.role,
   points: u.points,
+  dobroPoints: u.dobroPoints,
 })
 
 @Injectable()

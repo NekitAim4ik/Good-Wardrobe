@@ -2,6 +2,8 @@ import type { Page } from '../../shared/api/types'
 
 export type ItemSource = 'direct' | 'point'
 
+// ───────── Данные с сервера (GET /api/items/:id), см. backend/src/items/items.responses.ts ─────────
+
 export type ItemStatus = 'published' | 'reserved' | 'transferred' | 'hidden' | 'rejected'
 export type ItemCondition = 'brand_new' | 'excellent' | 'good' | 'fair'
 export type TransferFormat = 'gift' | 'exchange'
@@ -31,6 +33,7 @@ export interface ItemDetails {
   meetingNote: string | null
   photos: string[]
   owner: PublicUser
+  // Что можно делать именно этому зрителю — кнопки на карточке строятся из этого блока
   viewer: {
     isOwner: boolean
     canRequest: boolean
@@ -39,7 +42,10 @@ export interface ItemDetails {
   }
 }
 
-export interface NearbyItem {
+// ───────── «Вещи рядом» (GET /api/items/nearby), см. backend/src/items/items.responses.ts ─────────
+
+// Карточка вещи в списках: каталог (GET /items), «Мои объявления» (GET /items/mine), «Вещи рядом»
+export interface ItemCardData {
   id: number
   title: string
   source: ItemSource
@@ -50,7 +56,10 @@ export interface NearbyItem {
   district: { id: number; name: string }
   coverUrl: string | null
   publishedAt: string
-  distanceKm: number 
+}
+
+export interface NearbyItem extends ItemCardData {
+  distanceKm: number // до центра района вещи, а не до адреса автора
 }
 
 export interface NearbyPage extends Page<NearbyItem> {
@@ -58,6 +67,7 @@ export interface NearbyPage extends Page<NearbyItem> {
   origin: { kind: 'coords' | 'district'; district: { id: number; name: string } | null }
 }
 
+// Центр поиска: координаты браузера (в памяти, не сохраняются) либо выбранный район
 export type NearbyOrigin = { kind: 'coords'; lat: number; lng: number } | { kind: 'district'; districtId: number }
 
 export const conditionLabels: Record<ItemCondition, string> = {
@@ -72,6 +82,25 @@ export const formatLabels: Record<TransferFormat, string> = {
   exchange: 'Обмен',
 }
 
+export const statusLabels: Record<ItemStatus, string> = {
+  published: 'Опубликовано',
+  reserved: 'Зарезервировано',
+  transferred: 'Передано',
+  hidden: 'Скрыто',
+  rejected: 'Отклонено',
+}
+
+export type ReportReason = 'prohibited_item' | 'fake_or_scam' | 'offensive' | 'spam' | 'other'
+
+export const reportReasonLabels: Record<ReportReason, string> = {
+  prohibited_item: 'Запрещённая или опасная вещь',
+  fake_or_scam: 'Обман или мошенничество',
+  offensive: 'Оскорбительное содержание',
+  spam: 'Спам или реклама',
+  other: 'Другое',
+}
+
+// Пояснение для объявлений, которые не опубликованы
 export const statusNotices: Partial<Record<ItemStatus, string>> = {
   reserved: 'Вещь зарезервирована: автор уже договорился с другим человеком.',
   transferred: 'Эту вещь уже передали новому владельцу.',
@@ -79,6 +108,7 @@ export const statusNotices: Partial<Record<ItemStatus, string>> = {
   rejected: 'Объявление отклонено модератором и не показывается в каталоге.',
 }
 
+// Тело POST /api/items. Лимиты совпадают с backend/src/items/items.constants.ts.
 export interface NewItemInput {
   title: string
   description: string
@@ -87,10 +117,10 @@ export interface NewItemInput {
   transferFormat: TransferFormat
   wantedInReturn?: string
   quantity: number
-  weightKg?: number
+  weightKg?: number | null // null при редактировании — очистить вес
   districtId: number
   meetingNote?: string
-  photoKeys: string[] 
+  photoKeys: string[] // ключи файлов, полученные от POST /api/uploads; первый — обложка
 }
 
 export const ITEM_LIMITS = {

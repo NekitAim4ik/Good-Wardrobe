@@ -1,5 +1,5 @@
 export type Role = 'user' | 'volunteer' | 'organizer' | 'admin'
-export type RegisterRole = Exclude<Role, 'admin'>
+export type RegisterRole = Exclude<Role, 'admin'> // админом при регистрации стать нельзя
 
 export interface User {
   id: number
@@ -7,6 +7,7 @@ export interface User {
   email: string
   role: Role
   points: number
+  dobroPoints: number // Добро-баллы за волонтёрство
 }
 
 export const roleLabels: Record<Role, string> = {

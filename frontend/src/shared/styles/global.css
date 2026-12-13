@@ -101,3 +101,11 @@ a.btn{text-decoration:none}
 
 .usermenu__link{margin-top:6px;padding:8px 0;border-top:1px solid var(--line);text-decoration:none;font-weight:500}
 .usermenu__link:hover{color:var(--brand)}
+
+/* ---- Каталог на главной ---- */
+.catalog__filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.catalog__filters select,.catalog__search{height:42px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.catalog__search{flex:1 1 260px;min-width:200px}
+.catalog__state{margin-top:8px}.catalog__state h3{margin-bottom:8px}.catalog__state .btn{margin-top:12px}
+.catalog__more{display:flex;justify-content:center;margin-top:24px}
+.is-stale{opacity:.55;transition:opacity .15s}

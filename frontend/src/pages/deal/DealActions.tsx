@@ -5,6 +5,7 @@ import { Button } from '../../shared/ui/Button'
 
 type Mode = null | 'accept' | 'cancel'
 
+// Кнопки строятся из deal.actions: какие действия доступны этому участнику, решает сервер.
 export function DealActions({ deal, onChanged }: { deal: DealDetails; onChanged: (d: DealDetails) => void }) {
   const [mode, setMode] = useState<Mode>(null)
   const [busy, setBusy] = useState(false)
@@ -33,6 +34,7 @@ export function DealActions({ deal, onChanged }: { deal: DealDetails; onChanged:
       onSubmit={(data) => run(() => cancelDeal(deal.id, data))} />
   }
 
+  // Подсказка, когда ход за другой стороной
   const waiting =
     deal.status === 'awaiting_handover' && deal.role === 'receiver' ? 'Ждём, когда автор отметит передачу вещи.'
     : deal.status === 'awaiting_receiver_confirmation' && deal.role === 'giver' ? 'Ждём, когда получатель подтвердит получение.'
@@ -57,9 +59,6 @@ export function DealActions({ deal, onChanged }: { deal: DealDetails; onChanged:
         <Button variant="outline" className="actions__btn" onClick={() => setMode('cancel')}>Отменить сделку</Button>
       )}
       {waiting && <p className="muted actions__note">{waiting}</p>}
-      {deal.status === 'completed' && has('review') && (
-        <p className="muted actions__note">Отзыв о сделке можно будет оставить на следующем шаге.</p>
-      )}
       {error && <div className="field__err" role="alert">{error}</div>}
     </div>
   )

@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import { Page } from '../common/pagination.dto'
 import { AcceptDealDto } from './dto/accept-deal.dto'
 import { CancelDealDto } from './dto/cancel-deal.dto'
+import { CreateReviewDto } from '../reviews/dto/create-review.dto'
 import { CreateDealDto } from './dto/create-deal.dto'
 import { ListDealsQueryDto } from './dto/list-deals-query.dto'
 import { ListMessagesQueryDto } from './dto/list-messages-query.dto'
@@ -12,10 +13,12 @@ import { SendMessageDto } from './dto/send-message.dto'
 import { DealCreatedDto, DealDetailsDto, DealSummaryDto, MessageDto } from './deals.responses'
 import { DealsService } from './deals.service'
 
+// Все маршруты требуют входа; сделка видна только её участникам.
 @Controller('deals')
 export class DealsController {
   constructor(private readonly deals: DealsService) {}
 
+  // Защита от рассылки сообщений всем подряд: 10 новых обращений в минуту
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateDealDto): Promise<DealCreatedDto> {
@@ -32,6 +35,7 @@ export class DealsController {
     return this.deals.get(id, user)
   }
 
+  // Чат опрашивается каждые несколько секунд, поэтому лимит выше общего
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get(':id/messages')
   messages(
@@ -68,6 +72,14 @@ export class DealsController {
   @Post(':id/confirm')
   confirm(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthUser) {
     return this.deals.confirm(id, user)
+  }
+
+  // Отзыв по завершённой сделке: { rating: 1..5, text? }. Возвращает обновлённую сделку.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post(':id/review')
+  review(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthUser, @Body() dto: CreateReviewDto) {
+    return this.deals.review(id, user, dto)
   }
 
   @HttpCode(200)

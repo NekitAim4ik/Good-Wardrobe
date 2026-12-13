@@ -11,6 +11,7 @@ export function Nearby() {
   const giveItem = useGiveItem()
   const [cities, setCities] = useState<City[]>([])
 
+  // Справочник районов нужен для ручного выбора; если не загрузился — остаётся геолокация
   useEffect(() => { getDistricts().then(setCities).catch(() => setCities([])) }, [])
 
   const selectable = cities
@@ -23,7 +24,7 @@ export function Nearby() {
     <section id="nearby" className="container section">
       <div className="section__head">
         <h2>Вещи рядом с вами</h2>
-        <span className="muted"><a href="#">Все вещи</a> · <a href="#">На карте</a></span>
+        <span className="muted"><a href="#catalog">Все вещи</a> · <a href="#">На карте</a></span>
       </div>
 
       <div className="nearby__controls">

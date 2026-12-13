@@ -18,23 +18,28 @@ import { ItemsService } from './items.service'
 export class ItemsController {
   constructor(private readonly items: ItemsService) {}
 
+  // Каталог и карточка открыты гостям (FR-LIST-04, FR-LIST-06)
   @Public()
   @Get()
   list(@Query() query: ListItemsQueryDto): Promise<Page<ItemCardDto>> {
     return this.items.list(query)
   }
 
+  // «Вещи рядом» для главной страницы. Стоит раньше ':id', иначе «nearby» воспримется как id.
+  // Если передан токен, собственные вещи пользователя в выдачу не попадают.
   @Public()
   @Get('nearby')
   nearby(@Query() query: ListNearbyQueryDto, @CurrentUser() viewer?: AuthUser): Promise<NearbyPageDto> {
     return this.items.nearby(query, viewer)
   }
 
+  // Должен стоять раньше ':id', иначе «mine» воспримется как id
   @Get('mine')
   mine(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto): Promise<Page<ItemCardDto>> {
     return this.items.listMine(user.id, query)
   }
 
+  // Если передан токен, в ответе есть блок viewer с кнопками для этого пользователя
   @Public()
   @Get(':id')
   get(@Param('id', ParseIntPipe) id: number, @CurrentUser() viewer?: AuthUser): Promise<ItemDetailsDto> {

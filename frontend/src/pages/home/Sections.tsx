@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom'
+import { useGiveItem } from '../../features/give-item/useGiveItem'
 import { Button } from '../../shared/ui/Button'
 import { Icon, type IconName } from '../../shared/ui/Icon'
 
@@ -16,6 +18,8 @@ export function Perks() {
 }
 
 export function TwoWays() {
+  const navigate = useNavigate()
+  const giveItem = useGiveItem()
   return (
     <section id="how" className="container section">
       <h2>Два способа — одна цель</h2>
@@ -24,13 +28,13 @@ export function TwoWays() {
           <h3>Через офлайн-пункт</h3>
           <p>Найдите ближайший «Добрый шкаф», проверьте правила и принесите вещи. Волонтёр примет их, а вы сможете подобрать другие вещи по условиям пункта.</p>
           <p className="muted">Приём подтверждает сотрудник пункта.</p>
-          <Button variant="outline">Пункты на карте</Button>
+          <Button variant="outline" onClick={() => navigate('/map')}>Пункты на карте</Button>
         </div>
         <div className="card pad">
           <h3>Напрямую между людьми</h3>
           <p>Разместите объявление, ответьте соседу в чате и согласуйте встречу. Передайте вещь лично, затем подтвердите передачу с обеих сторон.</p>
           <p className="muted">Без отправки вещей на склад платформы.</p>
-          <Button variant="outline">Создать объявление</Button>
+          <Button variant="outline" onClick={giveItem}>Создать объявление</Button>
         </div>
       </div>
     </section>

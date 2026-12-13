@@ -1,7 +1,7 @@
 {
   "name": "dobry-shkaf-backend",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.1.0",
   "scripts": {
     "start:dev": "nest start --watch",
     "build": "nest build",
@@ -10,7 +10,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "postinstall": "prisma generate",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:geocode-points": "tsx scripts/geocode-points.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.7",

@@ -1,0 +1,42 @@
+.mappage{padding-top:24px;padding-bottom:40px}
+.mappage h1{font-size:28px;margin-bottom:16px}
+.mappage__check{display:flex;align-items:center;gap:8px;font-size:14px;height:42px}
+.mappage__grid{display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:20px;align-items:start}
+.mappage__list{max-height:calc(100vh - 260px);min-height:420px;overflow-y:auto;padding-right:6px}
+.mappage__list ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pointcard{padding:12px 14px}
+.pointcard.is-selected{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.pointcard__head{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.pointcard__title{display:flex;flex-direction:column;gap:2px;font-size:14px}
+.pointcard__tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pointcard__tags .tag{margin:0}
+.tag--temporarily_closed{background:#f6ecd0;color:#8a6a12}
+.tag--closed{background:#eee;color:var(--muted)}
+.tag--needs_review{background:#dde9f7;color:#2b6cb0}
+.tag--test{background:#efe4f7;color:#6b3f8a}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--brand)}
+.dot--temporarily_closed{background:#d9a21b}
+.dot--closed{background:#9aa5a0}
+.dot--needs_review{background:#2b6cb0}
+.pointinfo{margin:12px 0 0;font-size:14px;display:grid;grid-template-columns:120px 1fr;gap:6px 12px}
+.pointinfo dt{color:var(--muted)}
+.pointinfo dd{margin:0;overflow-wrap:anywhere}
+.pointinfo__chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pointinfo__chips .tag{margin:0}
+.pointinfo__links{grid-column:1 / -1;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px}
+.pointinfo__note{font-size:13px}
+.pointmap{position:sticky;top:90px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--soft)}
+.pointmap__canvas{height:calc(100vh - 260px);min-height:420px}
+.pointmap__warn{position:absolute;left:12px;right:12px;bottom:28px;z-index:500;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+/* Маркеры Leaflet (L.divIcon): капля, цвет по статусу пункта */
+.pin span{display:block;width:24px;height:24px;margin:2px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--brand);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.pin--temporarily_closed span{background:#d9a21b}
+.pin--closed span{background:#9aa5a0}
+.pin--needs_review span{background:#2b6cb0}
+.pin--selected span{width:30px;height:30px;margin:-1px;outline:3px solid rgba(45,90,69,.35)}
+@media (max-width:900px){
+  .mappage__grid{grid-template-columns:1fr}
+  .pointmap{position:static;order:-1}
+  .pointmap__canvas{height:340px;min-height:0}
+  .mappage__list{max-height:none}
+}

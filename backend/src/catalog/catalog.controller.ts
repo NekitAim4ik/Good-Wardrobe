@@ -3,6 +3,7 @@ import { Public } from '../auth/decorators/public.decorator'
 import { PrismaService } from '../prisma/prisma.service'
 import { CategoryDto, CityDto } from './catalog.responses'
 
+// Справочники для формы «Отдать вещь» и фильтров каталога. Доступны гостям.
 @Controller()
 export class CatalogController {
   constructor(private readonly prisma: PrismaService) {}

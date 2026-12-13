@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { ItemCardDto, ItemDetailsDto, NearbyItemCardDto, PublicUserDto } from './items.responses'
 
+// Что подгружаем из БД, чтобы собрать карточку в списке (одна обложка) и подробную карточку.
 export const cardInclude = {
   category: { select: { id: true, name: true } },
   district: { select: { id: true, name: true } },
@@ -36,6 +37,7 @@ export function toNearbyCard(item: ItemWithCard, distanceKm: number): NearbyItem
   return { ...toCard(item), distanceKm: Math.round(distanceKm * 10) / 10 }
 }
 
+// Публичный профиль автора: только имя и число завершённых сделок. Почта наружу не уходит (BR-LIST-02).
 export function toPublicUser(owner: ItemWithDetails['owner'], completedDeals: number): PublicUserDto {
   return { id: owner.id, name: owner.name, completedDeals, memberSince: owner.createdAt.toISOString() }
 }

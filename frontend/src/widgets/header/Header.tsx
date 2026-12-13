@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../features/auth/AuthContext'
 import { useGiveItem } from '../../features/give-item/useGiveItem'
 import { Button } from '../../shared/ui/Button'
@@ -8,7 +8,8 @@ import { UserMenu } from './UserMenu'
 
 const nav = [
   { label: 'Вещи рядом', href: '#nearby' },
-  { label: 'Карта шкафов', href: '#' },
+  { label: 'Каталог', href: '#catalog' },
+  { label: 'Карта шкафов', href: '/map' },
   { label: 'Как это работает', href: '#how' },
   { label: 'База знаний', href: '#' },
 ]
@@ -22,7 +23,9 @@ export function Header() {
       <div className="container header__in">
         <Logo />
         <nav className="header__nav" aria-label="Основная навигация">
-          {nav.map((n) => <a key={n.label} href={n.href}>{n.label}</a>)}
+          {nav.map((n) => (n.href.startsWith('/')
+            ? <Link key={n.label} to={n.href}>{n.label}</Link>
+            : <a key={n.label} href={n.href}>{n.label}</a>))}
         </nav>
         <div className="header__actions">
           <Button icon="plus" onClick={giveItem}>Отдать вещь</Button>

@@ -1,0 +1,12 @@
+.myitems__head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.myitems__row{display:flex;gap:14px;padding:14px;align-items:flex-start}
+.myitems__body{flex:1;min-width:0}
+.myitems__top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.myitems__title{font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.myitems__status{margin:0}
+.myitems__status--hidden{background:#eee;color:var(--muted)}
+.myitems__status--reserved{background:#f6ecd0;color:#8a6a12}
+.myitems__status--rejected{background:#f3dedb;color:#b3382c}
+.myitems__meta{font-size:13px;margin:4px 0 0}
+.myitems__actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.myitems__actions .btn{height:36px;text-decoration:none}

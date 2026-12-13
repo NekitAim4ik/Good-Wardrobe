@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom'
-import { conditionLabels, formatLabels, type NearbyItem } from './model'
+import { conditionLabels, formatLabels, type ItemCardData } from './model'
 
+// Расстояние — до центра района, поэтому «≈» и округление: точнее мы не знаем (и не должны, BR-LIST-02)
 export function distanceLabel(km: number): string {
   if (km < 0.2) return 'Совсем рядом'
   return `≈ ${km.toString().replace('.', ',')} км`
 }
 
-export function ItemCard({ item }: { item: NearbyItem }) {
+// distanceKm есть только у «Вещей рядом»; в каталоге расстояния нет
+export function ItemCard({ item }: { item: ItemCardData & { distanceKm?: number } }) {
   const where = item.source === 'point' ? 'В пункте' : 'Напрямую'
   return (
     <article className="card item">
@@ -16,7 +18,7 @@ export function ItemCard({ item }: { item: NearbyItem }) {
       <div className="item__body">
         <span className="tag">{formatLabels[item.transferFormat]}</span>
         <h3>{item.title}</h3>
-        <p>{where} · {item.district.name} · {distanceLabel(item.distanceKm)}</p>
+        <p>{where} · {item.district.name}{item.distanceKm !== undefined && ` · ${distanceLabel(item.distanceKm)}`}</p>
         <p className="muted">{item.category.name} · {conditionLabels[item.condition]}</p>
         <Link to={`/items/${item.id}`} className="btn btn--outline">Подробнее</Link>
       </div>

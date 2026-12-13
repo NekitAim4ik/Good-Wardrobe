@@ -60,3 +60,12 @@
   .dealpage__grid{grid-template-columns:1fr}
   .dealsteps__label{display:none}
 }
+
+.stars{display:flex;gap:4px}
+.stars__btn{font-size:30px;line-height:1;padding:2px 4px;border:0;background:none;color:var(--line);cursor:pointer}
+.stars__btn.is-on{color:#e0a416}
+.stars__btn:hover{color:#e0a416}
+.review{margin-top:12px}
+.review__stars{font-size:18px;color:#e0a416;margin:2px 0}
+.review__text{white-space:pre-wrap;overflow-wrap:anywhere}
+.points__value{font-size:22px;font-weight:700;color:var(--brand)}

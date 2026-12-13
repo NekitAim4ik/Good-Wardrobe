@@ -1,13 +1,13 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Category, City } from '../../entities/catalog/model'
-import { createItem } from '../../entities/item/api'
+import { createItem, updateItem } from '../../entities/item/api'
 import {
   conditionLabels, formatLabels, ITEM_LIMITS as L,
-  type ItemCondition, type TransferFormat,
+  type ItemCondition, type ItemDetails, type NewItemInput, type TransferFormat,
 } from '../../entities/item/model'
-import { ApiError } from '../../shared/api/apierror'
-import { focusField } from '../../shared/lib/focusfield'
+import { ApiError } from '../../shared/api/ApiError'
+import { focusField } from '../../shared/lib/focusField'
 import { Button } from '../../shared/ui/Button'
 import { TextField } from '../../shared/ui/TextField'
 import { PhotoUploader, type Photo } from './PhotoUploader'
@@ -15,19 +15,65 @@ import {
   FIELD_ORDER, parseWeight, validateItem, type ItemFormErrors, type ItemFormValues,
 } from './validation'
 
+// Имена полей на сервере → имена полей формы
 const SERVER_FIELDS: Record<string, string> = { photoKeys: 'photos', weightKg: 'weight' }
 
-export function ItemForm({ categories, cities }: { categories: Category[]; cities: City[] }) {
+// Ключ файла — последний сегмент адреса фото (/api/uploads/<key>): так уже загруженные фото
+// возвращаются на сервер при редактировании
+const keyFromUrl = (url: string) => url.slice(url.lastIndexOf('/') + 1)
+
+const initialValues = (item?: ItemDetails): ItemFormValues =>
+  item
+    ? {
+        title: item.title,
+        categoryId: String(item.category.id),
+        condition: item.condition,
+        transferFormat: item.transferFormat,
+        wantedInReturn: item.wantedInReturn ?? '',
+        description: item.description,
+        quantity: String(item.quantity),
+        weight: item.weightKg === null ? '' : String(item.weightKg).replace('.', ','),
+        districtId: String(item.district.id),
+        meetingNote: item.meetingNote ?? '',
+      }
+    : {
+        title: '', categoryId: '', condition: 'good', transferFormat: 'gift', wantedInReturn: '',
+        description: '', quantity: '1', weight: '', districtId: '', meetingNote: '',
+      }
+
+// Что изменилось по сравнению с сохранённым объявлением. Неизменённые поля на сервер не шлём:
+// пока по вещи идёт сделка, категорию, количество и вес менять нельзя — и это не должно мешать
+// поправить, например, описание.
+function buildPatch(item: ItemDetails, next: NewItemInput): Partial<NewItemInput> {
+  const patch: Partial<NewItemInput> = {}
+  if (next.title !== item.title) patch.title = next.title
+  if (next.description !== item.description) patch.description = next.description
+  if (next.categoryId !== item.category.id) patch.categoryId = next.categoryId
+  if (next.condition !== item.condition) patch.condition = next.condition
+  if (next.quantity !== item.quantity) patch.quantity = next.quantity
+  if ((next.weightKg ?? null) !== item.weightKg) patch.weightKg = next.weightKg ?? null
+  if (next.districtId !== item.district.id) patch.districtId = next.districtId
+  if ((next.meetingNote ?? '') !== (item.meetingNote ?? '')) patch.meetingNote = next.meetingNote ?? ''
+  const formatChanged = next.transferFormat !== item.transferFormat
+  if (formatChanged) patch.transferFormat = next.transferFormat
+  if (next.transferFormat === 'exchange' && (formatChanged || next.wantedInReturn !== item.wantedInReturn)) {
+    patch.wantedInReturn = next.wantedInReturn
+  }
+  const before = item.photos.map(keyFromUrl).join()
+  if (next.photoKeys.join() !== before) patch.photoKeys = next.photoKeys
+  return patch
+}
+
+// Без item — форма создания, с item — редактирование своего объявления
+export function ItemForm({ categories, cities, item }: { categories: Category[]; cities: City[]; item?: ItemDetails }) {
   const navigate = useNavigate()
   const categoryId = useId()
   const descriptionId = useId()
   const districtId = useId()
 
-  const [values, setValues] = useState<ItemFormValues>({
-    title: '', categoryId: '', condition: 'good', transferFormat: 'gift', wantedInReturn: '',
-    description: '', quantity: '1', weight: '', districtId: '', meetingNote: '',
-  })
-  const [photos, setPhotos] = useState<Photo[]>([])
+  const [values, setValues] = useState<ItemFormValues>(() => initialValues(item))
+  const [photos, setPhotos] = useState<Photo[]>(() =>
+    (item?.photos ?? []).map((url, i) => ({ id: `saved-${i}`, name: `Фото ${i + 1}`, uploading: false, key: keyFromUrl(url), url })))
   const [errors, setErrors] = useState<ItemFormErrors>({})
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,7 +98,7 @@ export function ItemForm({ categories, cities }: { categories: Category[]; citie
     const weight = parseWeight(values.weight)
     setBusy(true)
     try {
-      const item = await createItem({
+      const payload: NewItemInput = {
         title: values.title.trim(),
         description: values.description.trim(),
         categoryId: Number(values.categoryId),
@@ -64,15 +110,22 @@ export function ItemForm({ categories, cities }: { categories: Category[]; citie
         districtId: Number(values.districtId),
         meetingNote: values.meetingNote.trim() || undefined,
         photoKeys: ready.map((p) => p.key!),
-      })
-      navigate(`/items/${item.id}`)
+      }
+      if (item) {
+        const patch = buildPatch(item, payload)
+        if (Object.keys(patch).length > 0) await updateItem(item.id, patch)
+        navigate(`/items/${item.id}`)
+      } else {
+        navigate(`/items/${(await createItem(payload)).id}`)
+      }
     } catch (err) {
+      // Сервер указал поле (например, «уберите цену из текста») — подсвечиваем его
       const field = err instanceof ApiError && err.field ? (SERVER_FIELDS[err.field] ?? err.field) : null
       if (field && (FIELD_ORDER as readonly string[]).includes(field)) {
         setErrors({ [field]: (err as ApiError).message } as ItemFormErrors)
         focusField(form, field)
       } else {
-        setFormError(err instanceof Error ? err.message : 'Не удалось опубликовать объявление. Попробуйте ещё раз.')
+        setFormError(err instanceof Error ? err.message : item ? 'Не удалось сохранить изменения. Попробуйте ещё раз.' : 'Не удалось опубликовать объявление. Попробуйте ещё раз.')
       }
       setBusy(false)
     }
@@ -168,7 +221,7 @@ export function ItemForm({ categories, cities }: { categories: Category[]; citie
         value={values.meetingNote} onChange={(e) => set('meetingNote', e.target.value)} />
 
       <Button type="submit" className="btn--block" disabled={busy || photos.some((p) => p.uploading)}>
-        {busy ? 'Публикуем…' : 'Опубликовать'}
+        {busy ? (item ? 'Сохраняем…' : 'Публикуем…') : (item ? 'Сохранить изменения' : 'Опубликовать')}
       </Button>
     </form>
   )

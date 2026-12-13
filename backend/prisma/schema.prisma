@@ -7,6 +7,8 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ───────────── Пользователи (модуль auth) ─────────────
+
 enum Role {
   user
   volunteer
@@ -39,8 +41,15 @@ model User {
   pointsGranted   PointsEntry[]   @relation("PointsCreator")
   ecoRecords      EcoRecord[]
   notifications   Notification[]
+  pointStaff      PointStaff[]
+  operations      PointOperation[] @relation("OperationPerformer")
+  operationsAsCounterpart PointOperation[] @relation("OperationCounterpart")
+  shiftSignups    ShiftSignup[]
+  shiftsCreated   Shift[]         @relation("ShiftCreator")
 }
 
+// Refresh-токен хранится только в виде SHA-256-хеша: утечка БД не даёт войти в аккаунт.
+// Токен одноразовый: при обновлении старый помечается revokedAt и выдаётся новый.
 model RefreshToken {
   id         String    @id @default(uuid())
   tokenHash  String    @unique
@@ -53,6 +62,8 @@ model RefreshToken {
 
   @@index([userId])
 }
+
+// ───────────── Справочники (FR-ADM-03; первичное наполнение — prisma/seed.ts) ─────────────
 
 model City {
   id        Int        @id @default(autoincrement())
@@ -85,8 +96,13 @@ model Category {
   items        Item[]
   coefficients EcoCoefficient[]
   ecoRecords   EcoRecord[]
+  points       Point[]          @relation("PointCategories") // пункты, принимающие эту категорию
+  inventory    InventoryItem[]
 }
 
+// Коэффициенты для расчёта массы и CO₂e (таблица в разделе 3.4 ТЗ).
+// Строки НЕ редактируются: новое значение = новая версия (version), старые записи EcoRecord
+// продолжают ссылаться на прежнюю — расчёт воспроизводим (FR-ECO-04, AC-ECO-01).
 model EcoCoefficient {
   id         Int         @id @default(autoincrement())
   categoryId Int
@@ -101,6 +117,8 @@ model EcoCoefficient {
   @@unique([categoryId, version])
   @@index([categoryId, validFrom])
 }
+
+// ───────────── Вещи ─────────────
 
 enum ItemSource {
   direct // объявление пользователя (P2P)
@@ -173,6 +191,8 @@ model ItemPhoto {
   @@index([itemId, position])
 }
 
+// ───────────── Сделки и чат (P2P) ─────────────
+
 enum DealStatus {
   requested // запрос создан
   negotiating // условия согласуются
@@ -191,6 +211,8 @@ enum CancelReason {
   other
 }
 
+// Одна сделка = одна пара «вещь + получатель». Чат живёт внутри сделки,
+// сделка создаётся первым сообщением автору объявления (FR-DEAL-01).
 model Deal {
   id            Int          @id @default(autoincrement())
   itemId        Int
@@ -221,6 +243,8 @@ model Deal {
   @@index([itemId, status])
   @@index([giverId, status])
   @@index([receiverId, status])
+  // Ограничения, которые Prisma выразить не умеет (частичные уникальные индексы),
+  // лежат в prisma/sql/items_constraints.sql
 }
 
 enum MessageKind {
@@ -259,6 +283,8 @@ model Review {
   @@index([targetId])
 }
 
+// ───────────── Жалобы и модерация ─────────────
+
 enum ReportReason {
   prohibited_item
   fake_or_scam
@@ -273,6 +299,7 @@ enum ReportStatus {
   dismissed
 }
 
+// В MVP — жалоба на объявление (FR-LIST-07); спор по сделке разбирается через неё же, с указанием dealId.
 model Report {
   id           Int          @id @default(autoincrement())
   reporterId   Int
@@ -294,6 +321,8 @@ model Report {
   @@index([itemId])
 }
 
+// ───────────── Баллы и экологический эффект ─────────────
+
 enum PointsCurrency {
   points // обычные баллы
   dobro // Добро-баллы
@@ -310,6 +339,9 @@ enum PointsReason {
   refund // возврат
 }
 
+// Неизменяемый журнал (BR-PTS-01): строки только добавляются, баланс в User меняется
+// в той же транзакции. operationKey делает операцию идемпотентной (NFR-REL-01):
+// повторный запрос упирается в уникальный индекс и не создаёт второй записи.
 model PointsEntry {
   id           Int            @id @default(autoincrement())
   userId       Int
@@ -320,6 +352,8 @@ model PointsEntry {
   operationKey String         @unique // например "deal:42:p2p_give"
   dealId       Int?
   deal         Deal?          @relation(fields: [dealId], references: [id])
+  pointOperationId Int? // операция пункта (сдача/выдача), если баллы связаны с ней
+  pointOperation   PointOperation? @relation(fields: [pointOperationId], references: [id])
   createdById  Int? // кто выполнил (сотрудник, администратор); null — система
   createdBy    User?          @relation("PointsCreator", fields: [createdById], references: [id])
   comment      String?        @db.VarChar(300)
@@ -333,6 +367,7 @@ enum WeightSource {
   estimated // посчитано по нормативной массе категории (помечается в интерфейсе как оценка)
 }
 
+// Результат расчёта по завершённой сделке. dealId @unique — одна передача считается ровно один раз (BR-ECO-02).
 model EcoRecord {
   id            Int            @id @default(autoincrement())
   dealId        Int            @unique
@@ -352,12 +387,15 @@ model EcoRecord {
   @@index([userId])
 }
 
+// ───────────── Уведомления (после ядра, FR-ACC-02/04) ─────────────
+
 enum NotificationType {
   deal_requested
   new_message
   deal_status_changed
   review_received
   points_changed
+  shift_cancelled // организатор отменил смену, на которую вы записаны
 }
 
 model Notification {
@@ -371,4 +409,184 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([userId, readAt])
+}
+
+// ───────────── Пункты приёма/обмена/выдачи (FR-MAP-*, раздел 5.3 ТЗ) ─────────────
+
+enum PointKind {
+  charity // благотворительная организация / центр помощи
+  container // контейнер для вещей
+  exchange // пункт обмена «Добрый шкаф»
+}
+
+enum PointStatus {
+  pending // проверяется модератором, публично не виден
+  open // открыт
+  temporarily_closed // временно закрыт
+  closed // закрыт
+  needs_review // данные требуют проверки (FR-MAP-06)
+}
+
+model Point {
+  id                   Int         @id @default(autoincrement())
+  name                 String      @db.VarChar(150)
+  kind                 PointKind
+  status               PointStatus @default(open)
+  address              String      @db.VarChar(250)
+  lat                  Float
+  lng                  Float
+  geoVerified          Boolean     @default(false) // false — координаты приблизительные (см. scripts/geocode-points.ts)
+  hoursText            String      @db.VarChar(500) // режим работы текстом, как его публикует пункт
+  phone                String?     @db.VarChar(150)
+  website              String?     @db.VarChar(200)
+  canAccept            Boolean     @default(true) // принимает вещи
+  acceptsAllCategories Boolean     @default(false) // «любые вещи»: тогда categories не заполняется
+  categories           Category[]  @relation("PointCategories")
+  acceptedNote         String?     @db.VarChar(1000) // что именно принимают, как написано у пункта
+  acceptRules          String?     @db.VarChar(1000) // особые правила сдачи
+  canGive              Boolean     @default(false) // можно забирать вещи
+  giveConditions       String?     @db.VarChar(1000) // условия получения (запись, документы)
+  pointsEnabled        Boolean     @default(false) // участвует в балльной программе: баллы за сдачу, выдача за баллы
+  issueCostPoints      Int         @default(1) // баллов за одну вещь при выдаче; меняется только администратором (BR-PTS-02)
+  isTest               Boolean     @default(false) // тестовые данные не смешиваются с боевыми (FR-ADM-08)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  staff      PointStaff[]
+  inventory  InventoryItem[]
+  operations PointOperation[]
+  shifts     Shift[]
+
+  @@index([status])
+}
+
+enum StaffRole {
+  organizer // управляет пунктом, сменами и командой
+  volunteer // уполномочен принимать и выдавать вещи
+}
+
+// Кто работает в пункте. Организатор видит и меняет только свои пункты (BR-ORG-01).
+model PointStaff {
+  id        Int       @id @default(autoincrement())
+  pointId   Int
+  point     Point     @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      StaffRole
+  createdAt DateTime  @default(now())
+
+  @@unique([pointId, userId])
+  @@index([userId])
+}
+
+// ───────────── Учёт вещей в пункте (FR-ORG-02..05) ─────────────
+
+enum PointOpType {
+  intake // приём
+  issue // выдача
+  writeoff // списание
+}
+
+// Партия принятых вещей. quantity — сколько осталось доступно; уменьшается выдачей и списанием.
+model InventoryItem {
+  id                Int            @id @default(autoincrement())
+  pointId           Int
+  point             Point          @relation(fields: [pointId], references: [id])
+  categoryId        Int
+  category          Category       @relation(fields: [categoryId], references: [id])
+  title             String         @db.VarChar(100)
+  condition         ItemCondition
+  initialQuantity   Int
+  quantity          Int
+  weightKg          Float? // общий вес всей партии, если взвешивали
+  intakeOperationId Int
+  intakeOperation   PointOperation @relation("IntakeInventory", fields: [intakeOperationId], references: [id])
+  createdAt         DateTime       @default(now())
+
+  lines PointOperationLine[]
+
+  @@index([pointId, quantity])
+}
+
+// Неизменяемый журнал операций пункта. requestId делает операцию идемпотентной: повторная отправка
+// той же формы не создаёт второй записи и второго начисления (AC-PTS-02).
+model PointOperation {
+  id             Int         @id @default(autoincrement())
+  pointId        Int
+  point          Point       @relation(fields: [pointId], references: [id])
+  type           PointOpType
+  performedById  Int // сотрудник, подтвердивший операцию (FR-ORG-09)
+  performedBy    User        @relation("OperationPerformer", fields: [performedById], references: [id])
+  counterpartId  Int? // кто сдал / кто получил (если указан аккаунт)
+  counterpart    User?       @relation("OperationCounterpart", fields: [counterpartId], references: [id])
+  requestId      String      @unique
+  comment        String?     @db.VarChar(300) // для списания — причина
+  pointsDelta    Int         @default(0) // изменение баланса контрагента: + за сдачу, − за выдачу
+  createdAt      DateTime    @default(now())
+
+  lines            PointOperationLine[]
+  createdInventory InventoryItem[]      @relation("IntakeInventory")
+  pointsEntries    PointsEntry[]
+
+  @@index([pointId, createdAt])
+}
+
+model PointOperationLine {
+  id              Int            @id @default(autoincrement())
+  operationId     Int
+  operation       PointOperation @relation(fields: [operationId], references: [id])
+  inventoryItemId Int
+  inventoryItem   InventoryItem  @relation(fields: [inventoryItemId], references: [id])
+  quantity        Int
+
+  @@index([operationId])
+  @@index([inventoryItemId])
+}
+
+// ───────────── Волонтёрские смены (FR-ORG-06..08, UC-ORG-01) ─────────────
+
+enum ShiftStatus {
+  planned
+  cancelled // отменена организатором; «завершена» определяется временем окончания
+}
+
+model Shift {
+  id          Int          @id @default(autoincrement())
+  pointId     Int
+  point       Point        @relation(fields: [pointId], references: [id])
+  startsAt    DateTime
+  endsAt      DateTime
+  capacity    Int // число мест
+  tasks       String       @db.VarChar(500)
+  status      ShiftStatus  @default(planned)
+  createdById Int
+  createdBy   User         @relation("ShiftCreator", fields: [createdById], references: [id])
+  createdAt   DateTime     @default(now())
+
+  signups ShiftSignup[]
+
+  @@index([pointId, startsAt])
+  @@index([startsAt])
+}
+
+enum SignupStatus {
+  registered // записан
+  cancelled // отменил запись
+  attended // организатор подтвердил участие, Добро-баллы начислены
+  absent // не пришёл
+}
+
+model ShiftSignup {
+  id             Int          @id @default(autoincrement())
+  shiftId        Int
+  shift          Shift        @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  userId         Int
+  user           User         @relation(fields: [userId], references: [id])
+  status         SignupStatus @default(registered)
+  hoursCredited  Int? // за сколько часов начислены Добро-баллы
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([shiftId, userId]) // одна запись на человека; после отмены её можно возобновить
+  @@index([userId])
 }
